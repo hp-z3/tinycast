@@ -436,12 +436,13 @@ final class AppIndex {
     private var visibleCatalogEntries: [AppEntry] {
         CommandCatalog.all.filter {
             guard let command = CommandCatalog.command(for: $0) else { return true }
-            return !hiddenCommands.contains(command) && !unlistedCommands.contains(command)
+            return !DisabledFeatures.hiddenCommands.contains(command)
+                && !hiddenCommands.contains(command) && !unlistedCommands.contains(command)
         }
     }
 
     func isCommandEnabled(_ command: CommandID) -> Bool {
-        !hiddenCommands.contains(command)
+        !DisabledFeatures.hiddenCommands.contains(command) && !hiddenCommands.contains(command)
     }
 
     func setCommandsVisible(_ commands: Set<CommandID>, _ visible: Bool) {
@@ -700,11 +701,12 @@ final class AppIndex {
 
     private func publishEntries() {
         // Each slice arrives in its own display order; the slice order is the section order.
+        let systemActions = DisabledFeatures.isSystemActionsEnabled ? Self.systemActionEntries : []
         let updated =
             Self.named(meetingEntries) + discoveredEntries
             + Self.named(
                 extensionCommandEntries + quicklinkEntries + appleShortcutEntries + snippetEntries
-                    + Self.systemActionEntries + windowLayoutEntries + windowRoomEntries
+                    + systemActions + windowLayoutEntries + windowRoomEntries
                     + windowCommandEntries
                     + customWindowSizeEntries + customCommandEntries + quickActionEntries
                     + commandEntries)

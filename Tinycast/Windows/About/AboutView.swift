@@ -22,9 +22,9 @@ struct AboutView: View {
                         .padding(.vertical, Theme.Spacing.lg)
                 }
                 .settingsAnchor(.aboutAbout)
-                updates
+                if DisabledFeatures.isUpdatesEnabled { updates }
                 links
-                support
+                if DisabledFeatures.isSupportEnabled { support }
             }
             .formStyle(.grouped)
             .settingsScrollTarget(.about)

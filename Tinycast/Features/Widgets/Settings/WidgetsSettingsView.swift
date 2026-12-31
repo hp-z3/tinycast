@@ -20,7 +20,8 @@ struct WidgetsSettingsView: View {
     }
 
     private var gallery: [LauncherWidget] {
-        LauncherWidget.builtIns + extensions.widgetIDs.map(LauncherWidget.extensionCommand)
+        LauncherWidget.builtIns.filter(DisabledFeatures.isWidgetAllowed)
+            + extensions.widgetIDs.map(LauncherWidget.extensionCommand)
     }
 
     var body: some View {

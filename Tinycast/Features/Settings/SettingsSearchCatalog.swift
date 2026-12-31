@@ -79,6 +79,7 @@ enum SettingsSearchCatalog {
         // Catalog order is the tie-break, so results don't reshuffle between equal-scoring rows.
         return
             (entries + installed)
+            .filter(isVisibleInSettings)
             .enumerated()
             .compactMap { item -> (entry: SettingsSearchEntry, score: Int, rank: Int)? in
                 guard let score = score(query, item.element) else { return nil }
@@ -87,6 +88,25 @@ enum SettingsSearchCatalog {
             .sorted { $0.score != $1.score ? $0.score > $1.score : $0.rank < $1.rank }
             .prefix(limit)
             .map(\.entry)
+    }
+
+    private static func isVisibleInSettings(_ entry: SettingsSearchEntry) -> Bool {
+        guard !DisabledFeatures.hiddenSettingsTabs.contains(entry.tab) else { return false }
+        if !DisabledFeatures.isMCPEnabled, entry.anchor == .aiMCPServers { return false }
+        if !DisabledFeatures.isRaycastImportEnabled,
+            entry.anchor == .commandsCustomCommands, entry.title == "Import Raycast Scripts"
+        {
+            return false
+        }
+        if !DisabledFeatures.isUpdatesEnabled,
+            entry.tab == .about, entry.title == "Check for Updates"
+        {
+            return false
+        }
+        if !DisabledFeatures.isSupportEnabled, entry.tab == .about, entry.title == "Support" {
+            return false
+        }
+        return true
     }
 
     /// Every term must land somewhere; a term matched in the title outranks one found off it.

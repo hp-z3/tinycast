@@ -57,7 +57,9 @@ struct TinycastApp: App {
     /// Writes through `AppSettings`: dragging the item out must stop the clock and move the picker.
     private var calendarMenuBarInsertion: Binding<Bool> {
         let settings = AppCore.shared.settings
-        let isInserted = settings.calendarMenuBarDisplay != .disabled && !isCalendarMenuBarHiddenWhenEmpty
+        let isInserted =
+            DisabledFeatures.isCalendarEnabled
+            && settings.calendarMenuBarDisplay != .disabled && !isCalendarMenuBarHiddenWhenEmpty
         return Binding(
             get: { isInserted },
             set: { inserted in
@@ -84,7 +86,9 @@ struct TinycastApp: App {
     private var menuBarCommands: some Commands {
         CommandGroup(replacing: .appInfo) {
             Button("About \(appName)") { AppCore.shared.settingsCoordinator.showAbout() }
-            Button("Check for Updates…") { AppCore.shared.updateCoordinator.checkForUpdates() }
+            if DisabledFeatures.isUpdatesEnabled {
+                Button("Check for Updates…") { AppCore.shared.updateCoordinator.checkForUpdates() }
+            }
         }
         CommandGroup(replacing: .appSettings) {
             Button("Settings…") { AppCore.shared.launcherCoordinator.runCommand(.settings) }

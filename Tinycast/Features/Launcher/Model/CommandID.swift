@@ -54,12 +54,12 @@ enum CommandID: String, CaseIterable, Codable, Sendable {
 
     static let defaultCompactBarCommands: [CommandID] = [
         .clipboardHistory, .searchEmoji, .searchFiles, .searchQuicklinks
-    ]
+    ].filter { !DisabledFeatures.hiddenCommands.contains($0) }
 
     static let compactBarOptions: [CommandID] =
-        defaultCompactBarCommands + [
+        (defaultCompactBarCommands + [
             .searchSnippets, .showNotes, .mySchedule, .quickAI
-        ]
+        ]).filter { !DisabledFeatures.hiddenCommands.contains($0) }
 
     static let compactBarLimit = 4
 

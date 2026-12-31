@@ -17,7 +17,8 @@ final class AppCore {
     let roomParking = RoomParkingLedger(
         fileURL: AppPaths.applicationSupport().appendingPathComponent("room-parking.json"))
     let roomSession = RoomSession()
-    let clipboardStore = ClipboardStore(opensDatabase: ProcessRole.current == .main)
+    let clipboardStore = ClipboardStore(
+        opensDatabase: DisabledFeatures.isClipboardEnabled && ProcessRole.current == .main)
     @ObservationIgnored private var clipboardTextIndexer: ClipboardTextIndexer?
     let clipboardManager: ClipboardManager
     let snippetsStore: SnippetsStore
@@ -407,7 +408,9 @@ final class AppCore {
         let chatHistory = ChatHistoryStore(directory: AppPaths.applicationSupport())
         self.launcherRanking = launcherRanking
         self.settings = settings
-        calendarStore = CalendarStore(settings: settings, readsEvents: ProcessRole.current == .main)
+        calendarStore = CalendarStore(
+            settings: settings,
+            readsEvents: DisabledFeatures.isCalendarEnabled && ProcessRole.current == .main)
         chatPresets = ChatPresetStore { settings.aiEnabled }
         self.chatHistory = chatHistory
         supportReminders = SupportReminderStore(settings: settings)
@@ -431,22 +434,25 @@ final class AppCore {
     func start(launchedByUser: Bool) {
         Signposts.interval("AppCore.start") {
             NSApp.setActivationPolicy(.accessory)
-            dictationAudioDucker.recover()
+            if DisabledFeatures.isDictationEnabled { dictationAudioDucker.recover() }
             load()
             loadHotKeys()
-            pinnedEmoji.onPersistenceFailure = { [weak self] in
-                self?.showMessage(String(localized: "Couldn't save Emoji & Symbols pins"), tone: .danger)
+            if DisabledFeatures.isEmojiEnabled {
+                pinnedEmoji.onPersistenceFailure = { [weak self] in
+                    self?.showMessage(
+                        String(localized: "Couldn't save Emoji & Symbols pins"), tone: .danger)
+                }
             }
 
-            clipboardCoordinator.applyEnabled()
+            if DisabledFeatures.isClipboardEnabled { clipboardCoordinator.applyEnabled() }
             fileSearchCoordinator.applyEnabled()
-            windowSwitchCoordinator.applyEnabled()
-            menuSearchCoordinator.applyEnabled()
+            if DisabledFeatures.isWindowSwitcherEnabled { windowSwitchCoordinator.applyEnabled() }
+            if DisabledFeatures.isMenuSearchEnabled { menuSearchCoordinator.applyEnabled() }
             fileSearchCoordinator.applyPolicy()
-            notesCoordinator.applyEnabled()
+            if DisabledFeatures.isNotesEnabled { notesCoordinator.applyEnabled() }
             aiChatCoordinator.applyEnabled()
             planUsageCoordinator.applyEnabled()
-            mcpCoordinator.applyEnabled()
+            if DisabledFeatures.isMCPEnabled { mcpCoordinator.applyEnabled() }
             customQuickActions.onChange = { [weak self] _ in
                 self?.quickActionCoordinator.applyCustomQuickActionsPresence()
             }
@@ -455,19 +461,25 @@ final class AppCore {
                 self?.customCommandCoordinator.applyCustomCommandsPresence()
             }
             customCommandCoordinator.applyCustomCommandsPresence()
-            applyWindowCommandsPresence()
-            customWindowSizes.onChange = { [weak self] _ in
-                self?.customWindowSizeCoordinator.applyCustomWindowSizesPresence()
+            if DisabledFeatures.isWindowManagementEnabled {
+                applyWindowCommandsPresence()
+                customWindowSizes.onChange = { [weak self] _ in
+                    self?.customWindowSizeCoordinator.applyCustomWindowSizesPresence()
+                }
+                customWindowSizeCoordinator.applyCustomWindowSizesPresence()
             }
-            customWindowSizeCoordinator.applyCustomWindowSizesPresence()
-            windowLayouts.onChange = { [weak self] _ in
-                self?.windowLayoutCoordinator.applyWindowLayoutsPresence()
+            if DisabledFeatures.isWindowLayoutsEnabled {
+                windowLayouts.onChange = { [weak self] _ in
+                    self?.windowLayoutCoordinator.applyWindowLayoutsPresence()
+                }
+                windowLayoutCoordinator.applyWindowLayoutsPresence()
             }
-            windowLayoutCoordinator.applyWindowLayoutsPresence()
-            rooms.onChange = { [weak self] _ in self?.roomCoordinator.applyRoomsPresence() }
-            roomCoordinator.applyRoomsPresence()
-            // A crash can leave windows parked off-screen; they come home before anything else.
-            roomCoordinator.recoverParkedWindows()
+            if DisabledFeatures.isWindowRoomsEnabled {
+                rooms.onChange = { [weak self] _ in self?.roomCoordinator.applyRoomsPresence() }
+                roomCoordinator.applyRoomsPresence()
+                // A crash can leave windows parked off-screen; they come home before anything else.
+                roomCoordinator.recoverParkedWindows()
+            }
             quicklinks.onChange = { [weak self] _ in
                 self?.quicklinkCoordinator.applyQuicklinksPresence()
             }
@@ -480,46 +492,63 @@ final class AppCore {
             paletteCoordinator.onScreenOpening = { [weak self] mode in
                 switch mode {
                 case .launcher, .calculatorHistory: self?.currencyRates.prepareCache()
-                case .menuSearch: self?.menuSearchCoordinator.load()
-                case .switchWindows: self?.windowSwitchCoordinator.load()
-                case .rooms, .roomWindows: self?.roomCoordinator.load()
+                case .menuSearch where DisabledFeatures.isMenuSearchEnabled:
+                    self?.menuSearchCoordinator.load()
+                case .switchWindows where DisabledFeatures.isWindowSwitcherEnabled:
+                    self?.windowSwitchCoordinator.load()
+                case .rooms, .roomWindows where DisabledFeatures.isWindowRoomsEnabled:
+                    self?.roomCoordinator.load()
                 default: break
                 }
             }
-            updateCoordinator.applyEnabled()
-            calendarCoordinator.applyEnabled()
+            if DisabledFeatures.isUpdatesEnabled { updateCoordinator.applyEnabled() }
+            if DisabledFeatures.isCalendarEnabled { calendarCoordinator.applyEnabled() }
             if settings.extensionsEnabled { extensionCoordinator.applySettings() }
             extensionClipboard.startCleanup()
-            emojiCoordinator.applyEnabled()
-            updateChecker.onUpdateAvailable = { [weak self] in self?.updateCoordinator.offer($0) }
-            updateCoordinator.applyAutomaticChecking()
-            supportReminders.onDue = { [weak self] in self?.supportCoordinator.presentIfDue() }
-            supportReminders.start()
+            if DisabledFeatures.isEmojiEnabled { emojiCoordinator.applyEnabled() }
+            if DisabledFeatures.isUpdatesEnabled {
+                updateChecker.onUpdateAvailable = { [weak self] in self?.updateCoordinator.offer($0) }
+                updateCoordinator.applyAutomaticChecking()
+            }
+            if DisabledFeatures.isSupportEnabled {
+                supportReminders.onDue = { [weak self] in self?.supportCoordinator.presentIfDue() }
+                supportReminders.start()
+            }
 
             hyperKey.healthTicker = healthTicker
             hotKeys.modifierTapMonitor.healthTicker = healthTicker
-            snippetListener.healthTicker = healthTicker
+            if DisabledFeatures.isSnippetsEnabled { snippetListener.healthTicker = healthTicker }
 
             hotKeys.onTogglePalette = { [weak self] in self?.paletteCoordinator.togglePalette() }
-            hotKeys.onDictationPressed = { [weak self] in self?.dictationCoordinator.pressed() }
-            hotKeys.onDictationReleased = { [weak self] in self?.dictationCoordinator.released() }
-            hotKeys.onDictationCancelled = { [weak self] in self?.dictationCoordinator.cancel() }
+            if DisabledFeatures.isDictationEnabled {
+                hotKeys.onDictationPressed = { [weak self] in self?.dictationCoordinator.pressed() }
+                hotKeys.onDictationReleased = { [weak self] in self?.dictationCoordinator.released() }
+                hotKeys.onDictationCancelled = { [weak self] in self?.dictationCoordinator.cancel() }
+            }
             hotKeys.onRunCommand = { [weak self] id in self?.launcherCoordinator.runCommand(id) }
             hotKeys.onRunCustomCommand = { [weak self] id in
                 self?.customCommandCoordinator.runCustomCommand(id: id)
             }
-            hotKeys.onRunSystemAction = { [weak self] id in
-                self?.systemActionCoordinator.runSystemAction(id: id)
+            if DisabledFeatures.isSystemActionsEnabled {
+                hotKeys.onRunSystemAction = { [weak self] id in
+                    self?.systemActionCoordinator.runSystemAction(id: id)
+                }
             }
-            hotKeys.onRunWindowCommand = { [weak self] id in
-                self?.windowCommandCoordinator.runWindowCommand(id: id)
+            if DisabledFeatures.isWindowManagementEnabled {
+                hotKeys.onRunWindowCommand = { [weak self] id in
+                    self?.windowCommandCoordinator.runWindowCommand(id: id)
+                }
+                hotKeys.onRunCustomWindowSize = { [weak self] id in
+                    self?.windowCommandCoordinator.runCustomWindowSize(id: id)
+                }
             }
-            hotKeys.onRunWindowLayout = { [weak self] id in
-                self?.windowLayoutCoordinator.runWindowLayout(id: id)
+            if DisabledFeatures.isWindowLayoutsEnabled {
+                hotKeys.onRunWindowLayout = { [weak self] id in
+                    self?.windowLayoutCoordinator.runWindowLayout(id: id)
+                }
             }
-            hotKeys.onEnterRoom = { [weak self] id in self?.roomCoordinator.enterRoom(id: id) }
-            hotKeys.onRunCustomWindowSize = { [weak self] id in
-                self?.windowCommandCoordinator.runCustomWindowSize(id: id)
+            if DisabledFeatures.isWindowRoomsEnabled {
+                hotKeys.onEnterRoom = { [weak self] id in self?.roomCoordinator.enterRoom(id: id) }
             }
             hotKeys.onOpenQuicklink = { [weak self] id in
                 self?.quicklinkCoordinator.openQuicklinkFromHotKey(id: id)
@@ -531,24 +560,31 @@ final class AppCore {
                 self?.appleShortcutCoordinator.run(id: id)
             }
             hotKeys.onRunExtensionCommand = { [weak self] id in self?.extensionCoordinator.run(id) }
-            hotKeys.onExpandSnippet = { [weak self] id in
-                self?.snippetCoordinator.expandSnippetFromHotKey(id: id)
+            if DisabledFeatures.isSnippetsEnabled {
+                hotKeys.onExpandSnippet = { [weak self] id in
+                    self?.snippetCoordinator.expandSnippetFromHotKey(id: id)
+                }
             }
             appIndex.onScan = { [weak self] in
                 guard let self else { return }
                 hotKeys.removeAppBindings(where: appIndex.isUninstalled)
                 // After the first scan, so the file's apps and panes have entries to match.
-                if settings.settingsFileEnabled, settingsFile == nil {
-                    startSettingsFile(importing: true)
-                } else {
-                    let issues = settingsBindings.launcher.applyInstalled()
-                    if settingsFile != nil { reportSettingsFileIssues(issues) }
+                if DisabledFeatures.isBackupEnabled {
+                    if settings.settingsFileEnabled, settingsFile == nil {
+                        startSettingsFile(importing: true)
+                    } else {
+                        let issues = settingsBindings.launcher.applyInstalled()
+                        if settingsFile != nil { reportSettingsFileIssues(issues) }
+                    }
                 }
-                cloudSyncCoordinator.appIndexDidScan()
+                if DisabledFeatures.isICloudSyncEnabled { cloudSyncCoordinator.appIndexDidScan() }
             }
             hotKeys.allowsAction = { [weak self] in self?.allowsHotKeyAction($0) ?? false }
-            SystemActionRunner.onAsyncFailure = { [weak self] id, failure in
-                self?.systemActionCoordinator.presentSystemActionFailure(id: id, failure: failure)
+            if DisabledFeatures.isSystemActionsEnabled {
+                SystemActionRunner.onAsyncFailure = { [weak self] id, failure in
+                    self?.systemActionCoordinator.presentSystemActionFailure(
+                        id: id, failure: failure)
+                }
             }
             hotKeys.activate()
             trackHotKeyAllowance()
@@ -556,25 +592,27 @@ final class AppCore {
             hyperKey.onProblem = { [weak self] in self?.showMessage($0, tone: .danger) }
             hyperKey.start()
 
-            snippetsStore.onSnapshot = { [weak self] snapshot in
-                guard let self else { return }
-                self.snippetCoordinator.applySnippetsLauncherPresence()
-                self.snippetListener.update(snapshot.records)
-                self.hotKeys.removeSnippetBindings(keeping: snapshot.fileIDs)
+            if DisabledFeatures.isSnippetsEnabled {
+                snippetsStore.onSnapshot = { [weak self] snapshot in
+                    guard let self else { return }
+                    self.snippetCoordinator.applySnippetsLauncherPresence()
+                    self.snippetListener.update(snapshot.records)
+                    self.hotKeys.removeSnippetBindings(keeping: snapshot.fileIDs)
+                }
+                // Off out of the box, so an unused feature costs no load, watcher or tap.
+                if settings.snippetsEnabled { snippetCoordinator.startSnippetKeywordListener() }
             }
-            // Off out of the box, so an unused feature costs no load, watcher or tap.
-            if settings.snippetsEnabled { snippetCoordinator.startSnippetKeywordListener() }
             // Unconditional: a disabled feature has to take its command rows down with it.
             snippetCoordinator.applySnippetsLauncherPresence()
 
             observeFeatureSwitches()
 
-            if !OnboardingState.hasOnboarded {
+            if DisabledFeatures.isOnboardingEnabled, !OnboardingState.hasOnboarded {
                 onboardingCoordinator.showOnboarding()
             } else if launchedByUser {
                 paletteCoordinator.showPalette(mode: .launcher)
             }
-            reportInstall(updateChecker.takeInstallReport())
+            if DisabledFeatures.isUpdatesEnabled { reportInstall(updateChecker.takeInstallReport()) }
         }
         openPendingURLs()
     }
@@ -586,9 +624,13 @@ final class AppCore {
         load()
         chatPresets.load()
         track({ _ = $0.aiEnabled }, reproject: { $0.chatPresets.load() })
-        calendarStore.applyEnabled()
-        track({ _ = $0.calendarEnabled }, reproject: { $0.calendarStore.applyEnabled() })
-        track({ _ = $0.snippetsEnabled }, reproject: { $0.applySnippetsStoreEnabled() })
+        if DisabledFeatures.isCalendarEnabled {
+            calendarStore.applyEnabled()
+            track({ _ = $0.calendarEnabled }, reproject: { $0.calendarStore.applyEnabled() })
+        }
+        if DisabledFeatures.isSnippetsEnabled {
+            track({ _ = $0.snippetsEnabled }, reproject: { $0.applySnippetsStoreEnabled() })
+        }
         let mainApp = MainAppLink(link: link, mirror: makeSharedStateMirror, core: self)
         self.mainApp = mainApp
         hotKeys.onBindingEdit = { [weak mainApp] action, binding in
@@ -622,13 +664,15 @@ final class AppCore {
         customQuickActions.load()
         quicklinks.load()
         hotKeys.displayName = { [weak self] action in self?.hotKeyDisplayName(for: action) }
-        hotKeys.dictationEnabled = settings.dictationEnabled
+        hotKeys.dictationEnabled = DisabledFeatures.isDictationEnabled && settings.dictationEnabled
         hotKeys.dictationHoldToTalk = settings.dictationMode == .pushToTalk
         KeyShortcut.displayedHyperChord = { [settings] in
             guard settings.hyperKey != .none else { return nil }
             return KeyShortcut.hyperChord(includesShift: settings.hyperKeyIncludesShift)
         }
-        if settings.snippetsEnabled { Task { await snippetsStore.start() } }
+        if DisabledFeatures.isSnippetsEnabled, settings.snippetsEnabled {
+            Task { await snippetsStore.start() }
+        }
         observeSharedSettings()
     }
 
@@ -687,21 +731,27 @@ final class AppCore {
         guard visibility.allowsHotKey(action) else { return false }
         // A disabled feature drops its commands from the launcher; their shortcuts go too.
         switch action {
-        case .dictation: return settings.dictationEnabled
+        case .dictation: return DisabledFeatures.isDictationEnabled && settings.dictationEnabled
         case .command(let id): return appIndex.isCommandEnabled(id)
-        case .windowCommand, .customWindowSize, .windowLayout, .windowRoom:
-            return settings.windowManagementEnabled
+        case .windowCommand, .customWindowSize:
+            return DisabledFeatures.isWindowManagementEnabled && settings.windowManagementEnabled
+        case .windowLayout:
+            return DisabledFeatures.isWindowLayoutsEnabled && settings.windowManagementEnabled
+        case .windowRoom:
+            return DisabledFeatures.isWindowRoomsEnabled && settings.windowManagementEnabled
         case .customCommand(let id):
             return settings.customCommandsEnabled && customCommands.command(id: id)?.isEnabled == true
         // Snippets load after `start()`; observing `snippets` re-registers them once they arrive.
         case .snippet(let id):
-            return settings.snippetsEnabled && snippetsStore.record(id: id)?.snippet.isEnabled == true
+            return DisabledFeatures.isSnippetsEnabled && settings.snippetsEnabled
+                && snippetsStore.record(id: id)?.snippet.isEnabled == true
         case .quickAction: return settings.quickActionsEnabled && customQuickActions.isAvailable
         case .quicklink(let id):
             return settings.quicklinksEnabled && quicklinks.quicklink(id: id)?.isEnabled == true
         case .appleShortcut: return settings.appleShortcutsEnabled
         case .extensionCommand(let id): return extensionCoordinator.allowsHotKey(id)
-        case .togglePalette, .app, .settingsPane, .systemAction: return true
+        case .systemAction: return DisabledFeatures.isSystemActionsEnabled
+        case .togglePalette, .app, .settingsPane: return true
         }
     }
 
@@ -737,10 +787,12 @@ final class AppCore {
     }
 
     func flushNotesForTermination() async {
+        guard DisabledFeatures.isNotesEnabled else { return }
         await notesCoordinator.prepareForTermination()
     }
 
     func stopDictationForTermination() async {
+        guard DisabledFeatures.isDictationEnabled else { return }
         if settings.dictationEnabled { dictationCoordinator.prepareForTermination() }
         dictationAudioDucker.restoreImmediately()
         await dictationAudioDucker.waitForTransition()
@@ -791,7 +843,7 @@ final class AppCore {
     func prepareForTermination() {
         if settings.dictationEnabled { dictationCoordinator.prepareForTermination() }
         settingsFile?.flush()
-        cloudSyncCoordinator.flush()
+        if DisabledFeatures.isICloudSyncEnabled { cloudSyncCoordinator.flush() }
         clipboardTextIndexer?.stop()
         emojiIndex.stop()
         // Caps Lock first: its remap is the one teardown that outlives the process.
@@ -883,29 +935,39 @@ final class AppCore {
     }
 
     private func observeFeatureSwitches() {
-        track(
-            { _ = $0.automaticallyCheckForUpdates },
-            reproject: { $0.updateCoordinator.applyAutomaticChecking() })
-        track({ _ = $0.iCloudSyncEnabled }, reproject: { $0.cloudSyncCoordinator.applyEnabled() })
-        track(
-            {
-                _ = $0.windowManagementEnabled
-                _ = $0.windowManagementShowInLauncher
-            },
-            reproject: {
-                $0.applyWindowCommandsPresence()
-                $0.customWindowSizeCoordinator.applyCustomWindowSizesPresence()
-            })
-        track(
-            {
-                _ = $0.windowManagementEnabled
-                _ = $0.windowLayoutsShowInLauncher
-            }, reproject: { $0.windowLayoutCoordinator.applyWindowLayoutsPresence() })
-        track(
-            {
-                _ = $0.windowManagementEnabled
-                _ = $0.windowRoomsShowInLauncher
-            }, reproject: { $0.roomCoordinator.applyEnabled() })
+        if DisabledFeatures.isUpdatesEnabled {
+            track(
+                { _ = $0.automaticallyCheckForUpdates },
+                reproject: { $0.updateCoordinator.applyAutomaticChecking() })
+        }
+        if DisabledFeatures.isICloudSyncEnabled {
+            track({ _ = $0.iCloudSyncEnabled }, reproject: { $0.cloudSyncCoordinator.applyEnabled() })
+        }
+        if DisabledFeatures.isWindowManagementEnabled {
+            track(
+                {
+                    _ = $0.windowManagementEnabled
+                    _ = $0.windowManagementShowInLauncher
+                },
+                reproject: {
+                    $0.applyWindowCommandsPresence()
+                    $0.customWindowSizeCoordinator.applyCustomWindowSizesPresence()
+                })
+        }
+        if DisabledFeatures.isWindowLayoutsEnabled {
+            track(
+                {
+                    _ = $0.windowManagementEnabled
+                    _ = $0.windowLayoutsShowInLauncher
+                }, reproject: { $0.windowLayoutCoordinator.applyWindowLayoutsPresence() })
+        }
+        if DisabledFeatures.isWindowRoomsEnabled {
+            track(
+                {
+                    _ = $0.windowManagementEnabled
+                    _ = $0.windowRoomsShowInLauncher
+                }, reproject: { $0.roomCoordinator.applyEnabled() })
+        }
         track(
             {
                 _ = $0.customCommandsEnabled
@@ -919,25 +981,37 @@ final class AppCore {
         track(
             { _ = $0.appleShortcutsEnabled },
             reproject: { $0.appleShortcutCoordinator.applyPresence() })
-        track(
-            { _ = $0.clipboardEnabled }, reproject: { $0.clipboardCoordinator.applyEnabled() })
-        track(
-            { _ = $0.clipboardTextSearchEnabled }, reproject: { $0.applyClipboardTextSearch() })
-        track({ _ = $0.emojiEnabled }, reproject: { $0.emojiCoordinator.applyEnabled() })
+        if DisabledFeatures.isClipboardEnabled {
+            track(
+                { _ = $0.clipboardEnabled }, reproject: { $0.clipboardCoordinator.applyEnabled() })
+            track(
+                { _ = $0.clipboardTextSearchEnabled }, reproject: { $0.applyClipboardTextSearch() })
+        }
+        if DisabledFeatures.isEmojiEnabled {
+            track({ _ = $0.emojiEnabled }, reproject: { $0.emojiCoordinator.applyEnabled() })
+        }
         track({ _ = $0.fileSearchEnabled }, reproject: { $0.fileSearchCoordinator.applyEnabled() })
         track(
             { _ = $0.fileSearchShowInLauncher },
             reproject: { $0.fileSearchCoordinator.applyLauncherFiles() })
         // Two features, one switch: each coordinator gates only its own command and mode.
-        track(
-            { _ = $0.navigationEnabled },
-            reproject: {
-                $0.windowSwitchCoordinator.applyEnabled()
-                $0.menuSearchCoordinator.applyEnabled()
-            })
-        track({ _ = $0.notesEnabled }, reproject: { $0.notesCoordinator.applyEnabled() })
-        track(
-            { _ = $0.notesShowsInMenuBar }, reproject: { $0.notesCoordinator.applyMenuBarItem() })
+        if DisabledFeatures.isWindowSwitcherEnabled || DisabledFeatures.isMenuSearchEnabled {
+            track(
+                { _ = $0.navigationEnabled },
+                reproject: {
+                    if DisabledFeatures.isWindowSwitcherEnabled {
+                        $0.windowSwitchCoordinator.applyEnabled()
+                    }
+                    if DisabledFeatures.isMenuSearchEnabled {
+                        $0.menuSearchCoordinator.applyEnabled()
+                    }
+                })
+        }
+        if DisabledFeatures.isNotesEnabled {
+            track({ _ = $0.notesEnabled }, reproject: { $0.notesCoordinator.applyEnabled() })
+            track(
+                { _ = $0.notesShowsInMenuBar }, reproject: { $0.notesCoordinator.applyMenuBarItem() })
+        }
         track({ _ = $0.aiEnabled }, reproject: { $0.aiChatCoordinator.applyEnabled() })
         track({ _ = $0.aiEnabled }, reproject: { $0.planUsageCoordinator.applyEnabled() })
         track({ _ = $0.widgetLayout }) { core in
@@ -948,34 +1022,40 @@ final class AppCore {
         track(
             aiSettings, { _ = $0.usageMenuBarEnabled },
             reproject: { $0.planUsageCoordinator.applyEnabled() })
-        track(
-            { _ = $0.dictationIdleRelease },
-            reproject: {
-                $0.dictationModels.setIdleRelease($0.settings.dictationIdleRelease)
-            })
-        track(
-            {
-                _ = $0.aiEnabled
-                _ = $0.mcpEnabled
-            }, reproject: { $0.mcpCoordinator.applyEnabled() })
+        if DisabledFeatures.isDictationEnabled {
+            track(
+                { _ = $0.dictationIdleRelease },
+                reproject: {
+                    $0.dictationModels.setIdleRelease($0.settings.dictationIdleRelease)
+                })
+        }
+        if DisabledFeatures.isMCPEnabled {
+            track(
+                {
+                    _ = $0.aiEnabled
+                    _ = $0.mcpEnabled
+                }, reproject: { $0.mcpCoordinator.applyEnabled() })
+        }
         track(
             { _ = $0.quickActionsEnabled },
             reproject: { $0.quickActionCoordinator.applyEnabled() })
-        track({ _ = $0.calendarEnabled }, reproject: { $0.calendarCoordinator.applyEnabled() })
-        track(
-            {
-                _ = $0.calendarShowInLauncher
-                _ = $0.calendarLauncherLimit
-            }, reproject: { $0.calendarCoordinator.publishEntries() })
-        track({ _ = $0.calendarSpan }, reproject: { $0.calendarStore.reload() })
-        track(
-            {
-                _ = $0.autoJoinMeetings
-                _ = $0.menuBarEvents
-                _ = $0.calendarMenuBarDisplay
-                _ = $0.menuBarLinkedEventsOnly
-                _ = $0.hideCurrentEvent
-            }, reproject: { $0.calendarCoordinator.applyClock() })
+        if DisabledFeatures.isCalendarEnabled {
+            track({ _ = $0.calendarEnabled }, reproject: { $0.calendarCoordinator.applyEnabled() })
+            track(
+                {
+                    _ = $0.calendarShowInLauncher
+                    _ = $0.calendarLauncherLimit
+                }, reproject: { $0.calendarCoordinator.publishEntries() })
+            track({ _ = $0.calendarSpan }, reproject: { $0.calendarStore.reload() })
+            track(
+                {
+                    _ = $0.autoJoinMeetings
+                    _ = $0.menuBarEvents
+                    _ = $0.calendarMenuBarDisplay
+                    _ = $0.menuBarLinkedEventsOnly
+                    _ = $0.hideCurrentEvent
+                }, reproject: { $0.calendarCoordinator.applyClock() })
+        }
         track(
             {
                 _ = $0.fileSearchScopes
@@ -983,18 +1063,22 @@ final class AppCore {
                 _ = $0.fileSearchIgnorePatterns
                 _ = $0.fileSearchRemovedDefaultPatterns
             }, reproject: { $0.fileSearchCoordinator.applyPolicy() })
-        track({ _ = $0.snippetsEnabled }, reproject: { $0.snippetCoordinator.applySnippetsEnabled() })
+        if DisabledFeatures.isSnippetsEnabled {
+            track({ _ = $0.snippetsEnabled }, reproject: { $0.snippetCoordinator.applySnippetsEnabled() })
+            track(
+                { _ = $0.snippetsShowInLauncher },
+                reproject: { $0.snippetCoordinator.applySnippetsLauncherPresence() })
+        }
         // Not a feature switch, but the same re-projection: a combo has the chord's ⇧ bit baked in.
         track({ _ = $0.hyperKeyIncludesShift }, reproject: { $0.applyHyperChord() })
-        track(
-            { _ = $0.snippetsShowInLauncher },
-            reproject: { $0.snippetCoordinator.applySnippetsLauncherPresence() })
         track({ _ = $0.language }, reproject: { $0.offerLanguageRelaunch() })
         track({ _ = $0.interfaceSize }, reproject: { $0.windowController.applyInterfaceSize() })
         // Settings panes did these on change; settings.json can change them with no pane open.
-        track(
-            { _ = $0.clipboardRetention },
-            reproject: { $0.clipboardCoordinator.applyRetention($0.settings.clipboardRetention) })
+        if DisabledFeatures.isClipboardEnabled {
+            track(
+                { _ = $0.clipboardRetention },
+                reproject: { $0.clipboardCoordinator.applyRetention($0.settings.clipboardRetention) })
+        }
         track(aiSettings, { _ = $0.retention }, reproject: { $0.aiChatCoordinator.applyRetention() })
         track(aiSettings, { _ = $0.launchRevisions }, reproject: { $0.applyInstalledLaunches() })
         // Settings' process flips these, so the tools they start must follow here, not in a pane.
@@ -1006,7 +1090,9 @@ final class AppCore {
         track(
             aiSettings, { _ = $0.enabledInstalledProviders },
             reproject: { _ = $0.applyInstalledAILifecycle() })
-        track({ _ = $0.notesFolder }, reproject: { $0.applyNotesFolder() })
+        if DisabledFeatures.isNotesEnabled {
+            track({ _ = $0.notesFolder }, reproject: { $0.applyNotesFolder() })
+        }
         track(
             extensionCoordinator, { _ = $0.listingKey },
             reproject: { $0.extensionCoordinator.applySettings() })
@@ -1016,7 +1102,9 @@ final class AppCore {
         track(
             extensionCoordinator, { _ = $0.bundles },
             reproject: { $0.extensionCoordinator.applyBackground() })
-        trackChatRoute()
+        if DisabledFeatures.isMCPEnabled {
+            trackChatRoute()
+        }
     }
 
     func openExtensionPreferences(_ id: String) {

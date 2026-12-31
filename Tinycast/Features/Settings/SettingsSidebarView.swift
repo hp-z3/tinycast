@@ -70,18 +70,25 @@ struct SettingsSidebarView: View {
     private func sidebar(_ installed: [ExtensionLibrary.Item]) -> some View {
         List(selection: selection) {
             ForEach(SettingsSection.allCases) { section in
-                Section(section.title) {
-                    ForEach(section.tabs) { tab in
-                        Label {
-                            #if DEBUG
-                                if tab == .extensions { Text("Manage Extensions") } else { Text(tab.title) }
-                            #else
-                                Text(tab.title)
-                            #endif
-                        } icon: {
-                            SettingsTabIcon(tab: tab)
+                let tabs = section.tabs.filter { !DisabledFeatures.hiddenSettingsTabs.contains($0) }
+                if !tabs.isEmpty {
+                    Section(section.title) {
+                        ForEach(tabs) { tab in
+                            Label {
+                                #if DEBUG
+                                    if tab == .extensions {
+                                        Text("Manage Extensions")
+                                    } else {
+                                        Text(tab.title)
+                                    }
+                                #else
+                                    Text(tab.title)
+                                #endif
+                            } icon: {
+                                SettingsTabIcon(tab: tab)
+                            }
+                            .tag(Selection.pane(tab))
                         }
-                        .tag(Selection.pane(tab))
                     }
                 }
                 if section.tabs.contains(.extensions), !installed.isEmpty {

@@ -18,14 +18,18 @@ struct MenuBarMenu: View {
             AppCore.shared.paletteCoordinator.showPalette(mode: .launcher)
         }
         // Read through Observation, so switching the feature off takes the row with it.
-        if AppCore.shared.settings.clipboardEnabled {
+        if DisabledFeatures.isClipboardEnabled, AppCore.shared.settings.clipboardEnabled {
             Button("Clipboard History") {
                 AppCore.shared.paletteCoordinator.showPalette(mode: .clipboard)
             }
         }
         Divider()
-        Button("Check for Updates…") { AppCore.shared.updateCoordinator.checkForUpdates() }
-        Button("Support \(appName)…") { AppCore.shared.supportCoordinator.showSupport() }
+        if DisabledFeatures.isUpdatesEnabled {
+            Button("Check for Updates…") { AppCore.shared.updateCoordinator.checkForUpdates() }
+        }
+        if DisabledFeatures.isSupportEnabled {
+            Button("Support \(appName)…") { AppCore.shared.supportCoordinator.showSupport() }
+        }
         Button("Settings…") { AppCore.shared.settingsCoordinator.showSettings() }
             .keyboardShortcut(",")
         Divider()
